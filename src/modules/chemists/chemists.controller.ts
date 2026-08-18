@@ -12,7 +12,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { Role } from '../../common/enums/role.enum';
+import { Role, MR_ROLES } from '../../common/enums/role.enum';
 import { PaginationDto } from '../../common/dto/pagination.dto';
 import { S3Service } from '../../common/s3/s3.service';
 import { AttachFilesDto } from '../../common/s3/dto/attach-files.dto';
@@ -29,7 +29,8 @@ export class ChemistsController {
   ) {}
 
   @Post()
-  @ApiOperation({ summary: 'Add a new chemist/customer' })
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN, ...MR_ROLES)
+  @ApiOperation({ summary: 'Add a new chemist/customer (not available to SALES_PERSON)' })
   create(@Body() dto: CreateChemistDto, @CurrentUser() currentUser: any) {
     return this.chemistsService.create(dto, currentUser.id);
   }
