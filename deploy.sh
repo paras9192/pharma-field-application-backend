@@ -9,6 +9,12 @@ git pull origin main
 echo "📚 Installing dependencies..."
 npm install
 
+echo "🔧 Generating Prisma client..."
+npx prisma generate
+
+echo "🗄️  Applying database migrations..."
+npx prisma migrate deploy
+
 echo "🗑️  Cleaning old build..."
 rm -rf dist
 
