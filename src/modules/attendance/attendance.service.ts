@@ -5,6 +5,7 @@ import {
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import dayjs from 'dayjs';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CheckInDto } from './dto/check-in.dto';
@@ -12,6 +13,7 @@ import { CheckOutDto } from './dto/check-out.dto';
 import { PaginationDto, paginate, buildPaginatedResponse } from '../../common/dto/pagination.dto';
 import { GeocodingService } from '../../common/geocoding/geocoding.service';
 import { Role } from '../../common/enums/role.enum';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /** Only these two roles see attendance across the whole company. */
 function isAdminRole(roleName?: string) {
@@ -23,6 +25,7 @@ export class AttendanceService {
   constructor(
     private prisma: PrismaService,
     private geocoding: GeocodingService,
+    private notifications: NotificationsService,
   ) {}
 
   async checkIn(userId: string, dto: CheckInDto) {
@@ -36,7 +39,7 @@ export class AttendanceService {
     const checkInAddress =
       (await this.geocoding.reverse(dto.lat, dto.lng)) ?? dto.address ?? null;
 
-    return this.prisma.attendance.create({
+    const attendance = await this.prisma.attendance.create({
       data: {
         userId,
         date: today,
@@ -49,6 +52,15 @@ export class AttendanceService {
       },
       include: { user: { select: { id: true, name: true } } },
     });
+
+    this.notifications.notifyAdmins(
+      `🕐 Clock In — ${attendance.user.name}`,
+      checkInAddress ? `${attendance.user.name} clocked in at ${checkInAddress}` : `${attendance.user.name} clocked in`,
+      'CLOCK_IN',
+      { userId, attendanceId: attendance.id, checkInTime: attendance.checkInTime },
+    );
+
+    return attendance;
   }
 
   async checkOut(userId: string, dto: CheckOutDto) {
@@ -160,5 +172,31 @@ export class AttendanceService {
         user: { select: { id: true, name: true, employeeCode: true, role: true } },
       },
     });
+  }
+
+  /** Every active user who hasn't checked in yet today gets pinged, Mon–Sat 9:45am IST. */
+  @Cron('45 9 * * 1-6', { name: 'clockInReminder', timeZone: 'Asia/Kolkata' })
+  async sendClockInReminders() {
+    const today = dayjs().startOf('day').toDate();
+
+    const [activeUsers, checkedIn] = await Promise.all([
+      this.prisma.user.findMany({ where: { isActive: true }, select: { id: true } }),
+      this.prisma.attendance.findMany({
+        where: { date: today, checkInTime: { not: null } },
+        select: { userId: true },
+      }),
+    ]);
+
+    const checkedInIds = new Set(checkedIn.map((a) => a.userId));
+    const pendingIds = activeUsers.map((u) => u.id).filter((id) => !checkedInIds.has(id));
+
+    if (pendingIds.length) {
+      await this.notifications.notify(
+        pendingIds,
+        '⏰ Clock In Reminder',
+        "You haven't checked in yet today — don't forget to clock in.",
+        'CLOCK_IN_REMINDER',
+      );
+    }
   }
 }

@@ -11,6 +11,8 @@ export type NotificationType =
   | 'VISIT_LOGGED'
   | 'FOLLOW_UP_DUE'
   | 'BILL_OVERDUE'
+  | 'CLOCK_IN_REMINDER'
+  | 'CLOCK_IN'
   | 'GENERAL';
 
 @Injectable()
@@ -127,11 +129,11 @@ export class NotificationsService implements OnModuleInit {
     return { updated: count };
   }
 
-  async saveFcmToken(userId: string, token: string) {
+  async saveFcmToken(userId: string, token: string, deviceInfo?: string) {
     await this.prisma.fcmToken.upsert({
       where: { token },
-      update: { userId },
-      create: { userId, token },
+      update: { userId, deviceInfo },
+      create: { userId, token, deviceInfo },
     });
     return { message: 'FCM token saved' };
   }

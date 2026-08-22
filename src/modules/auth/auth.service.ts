@@ -34,7 +34,7 @@ export class AuthService {
 
     const accessToken = this.jwtService.sign(payload, {
       secret: this.configService.get('JWT_SECRET'),
-      expiresIn: this.configService.get('JWT_EXPIRES_IN') || '1d',
+      expiresIn: this.configService.get('JWT_EXPIRES_IN') || '48h',
     });
 
     const refreshToken = randomBytes(40).toString('hex');

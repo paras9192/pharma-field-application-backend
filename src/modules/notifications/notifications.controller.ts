@@ -1,12 +1,13 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { IsString } from 'class-validator';
+import { IsOptional, IsString } from 'class-validator';
 import { NotificationsService } from './notifications.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 
 class FcmTokenDto {
   @IsString() token: string;
+  @IsOptional() @IsString() deviceInfo?: string;
 }
 
 @ApiTags('Notifications')
@@ -43,7 +44,7 @@ export class NotificationsController {
   @Post('fcm-token')
   @ApiOperation({ summary: 'Save FCM token for push notifications' })
   saveFcmToken(@CurrentUser() currentUser: any, @Body() dto: FcmTokenDto) {
-    return this.notificationsService.saveFcmToken(currentUser.id, dto.token);
+    return this.notificationsService.saveFcmToken(currentUser.id, dto.token, dto.deviceInfo);
   }
 
   @Delete('fcm-token')

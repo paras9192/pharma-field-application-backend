@@ -118,7 +118,8 @@ model User {
   createdUsers  User[]    @relation("CreatedByUser")
 
   // Reporting line: MR / Sales Person → ASM → ZSM. Null for ZSM and the admin
-  // roles, which sit at the top of the chain.
+  // roles, which sit at the top of the chain. Managers also work the field;
+  // this only grants downward visibility, never removes field abilities.
   managerId     String?   @map("manager_id")
   manager       User?     @relation("UserManager", fields: [managerId], references: [id])
   directReports User[]    @relation("UserManager")
@@ -570,11 +571,13 @@ model Notification {
 }
 
 model FcmToken {
-  id        Int      @id @default(autoincrement())
-  userId    String   @map("user_id")
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  token     String   @unique
-  createdAt DateTime @default(now()) @map("created_at")
+  id         Int      @id @default(autoincrement())
+  userId     String   @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token      String   @unique
+  deviceInfo String?  @map("device_info")
+  lastUsedAt DateTime @default(now()) @updatedAt @map("last_used_at")
+  createdAt  DateTime @default(now()) @map("created_at")
 
   @@map("fcm_tokens")
 }
