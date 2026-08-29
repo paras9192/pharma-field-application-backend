@@ -8,6 +8,7 @@ export enum UploadPurpose {
   BILLS = 'bills',
   DOCTORS = 'doctors',
   CHEMISTS = 'chemists',
+  PRODUCTS = 'products',
   PROFILE_PHOTOS = 'profile-photos',
   EMPLOYEE_DOCUMENTS = 'employee-documents',
 }

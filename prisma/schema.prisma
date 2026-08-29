@@ -75,6 +75,31 @@ enum Gender {
   OTHER
 }
 
+enum DosageForm {
+  TABLET
+  CAPSULE
+  SYRUP
+  SUSPENSION
+  INJECTION
+  OINTMENT
+  CREAM
+  GEL
+  DROPS
+  POWDER
+  SACHET
+  INHALER
+  SPRAY
+  OTHER
+}
+
+enum DrugSchedule {
+  OTC
+  SCHEDULE_H
+  SCHEDULE_H1
+  SCHEDULE_X
+  OTHER
+}
+
 // ─── Auth & Users ─────────────────────────────────────────────────────────────
 
 model Role {
@@ -140,6 +165,9 @@ model User {
   visitImagesUploaded   VisitImage[]   @relation("VisitImageUploadedBy")
   doctorImagesUploaded  DoctorImage[]  @relation("DoctorImageUploadedBy")
   chemistImagesUploaded ChemistImage[] @relation("ChemistImageUploadedBy")
+  productsCreated        Product[]      @relation("ProductCreatedBy")
+  productsUpdated        Product[]      @relation("ProductUpdatedBy")
+  productImagesUploaded  ProductImage[] @relation("ProductImageUploadedBy")
   assignedChemists    SalesPersonChemist[] @relation("SalesPersonAssignments")
   assignedToSalesPerson SalesPersonChemist[] @relation("ChemistAssignedBy")
   notifications       Notification[]
@@ -551,6 +579,82 @@ model ChemistImage {
   createdAt    DateTime @default(now()) @map("created_at")
 
   @@map("chemist_images")
+}
+
+// ─── Products ─────────────────────────────────────────────────────────────────
+
+model Product {
+  id          String  @id @default(uuid())
+  name        String
+  productCode String  @unique @map("product_code")
+  description String?
+
+  // Classification / pharma details
+  dosageForm    DosageForm? @map("dosage_form")
+  composition   String?
+  packSize      String?     @map("pack_size")
+  unitOfMeasure String?     @map("unit_of_measure")
+  manufacturer  String?
+  marketedBy    String?     @map("marketed_by")
+  hsnCode       String?     @map("hsn_code")
+  barcode       String?
+
+  // Raw Marg ERP "STOCK REPORT" (.xls) columns — stored 1:1 from an import.
+  unit               String?  // .xls "Unit" (e.g. Pcs / TAB)
+  currentStock       Int?     @map("current_stock")
+  salesSchemeDeal    Int?     @map("sales_scheme_deal")
+  salesSchemeFree    Int?     @map("sales_scheme_free")
+  purchaseSchemeDeal Int?     @map("purchase_scheme_deal")
+  purchaseSchemeFree Int?     @map("purchase_scheme_free")
+  costPrice          Decimal? @map("cost_price") @db.Decimal(12, 4)
+  stockValue         Decimal? @map("stock_value") @db.Decimal(14, 4)
+  purchasePrice      Decimal? @map("purchase_price") @db.Decimal(12, 4)
+  salesPrice         Decimal? @map("sales_price") @db.Decimal(12, 4)
+  company            String?  // .xls "Company"
+  rackNo             String?  @map("rack_no")
+
+  // Pricing
+  rate    Decimal  @db.Decimal(10, 2)
+  mrp     Decimal? @db.Decimal(10, 2)
+  gstRate Decimal? @map("gst_rate") @db.Decimal(5, 2)
+
+  // Stock (single running count for now; batch/expiry tracking is a later phase)
+  inventory    Int  @default(0)
+  reorderLevel Int? @map("reorder_level")
+
+  // Regulatory / handling
+  drugSchedule         DrugSchedule? @map("drug_schedule")
+  prescriptionRequired Boolean       @default(true) @map("prescription_required")
+  storageInstructions  String?       @map("storage_instructions")
+  isSampleAllowed      Boolean       @default(false) @map("is_sample_allowed")
+
+  isActive Boolean @default(true) @map("is_active")
+
+  createdById String  @map("created_by")
+  createdBy   User    @relation("ProductCreatedBy", fields: [createdById], references: [id])
+  updatedById String? @map("updated_by")
+  updatedBy   User?   @relation("ProductUpdatedBy", fields: [updatedById], references: [id])
+
+  images ProductImage[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive])
+  @@map("products")
+}
+
+model ProductImage {
+  id           Int      @id @default(autoincrement())
+  productId    String   @map("product_id")
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url          String
+  filename     String
+  uploadedById String   @map("uploaded_by")
+  uploadedBy   User     @relation("ProductImageUploadedBy", fields: [uploadedById], references: [id])
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("product_images")
 }
 
 // ─── Notifications ────────────────────────────────────────────────────────────

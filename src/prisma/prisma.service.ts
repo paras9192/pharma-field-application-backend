@@ -1,6 +1,16 @@
+import { setDefaultAutoSelectFamily } from 'node:net';
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+
+// Neon publishes both A and AAAA records, but this host has no working IPv6
+// route. Node 18+ enables "happy eyeballs" (autoSelectFamily) by default, and
+// when the AAAA attempts fail with ENETUNREACH it stalls ~2.5s per record and
+// then rejects the whole connect with ETIMEDOUT instead of falling back to the
+// reachable IPv4 addresses — so every Prisma query through the pg adapter times
+// out. Disabling autoSelectFamily makes Node try addresses sequentially and
+// skip the dead IPv6 ones immediately. Process-global, set before any connect.
+setDefaultAutoSelectFamily(false);
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
