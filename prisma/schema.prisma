@@ -292,9 +292,14 @@ model Doctor {
 
 model Chemist {
   id                  String       @id @default(uuid())
+  // Marg ERP "PARTIES DETAILS" party code. Unique idempotency key for the
+  // bulk chemist import; null for chemists added manually in-app.
+  margCode            String?      @unique @map("marg_code")
   shopName            String       @map("shop_name")
-  ownerName           String       @map("owner_name")
-  phone               String
+  // Nullable: the Marg parties export carries neither proprietor name nor a
+  // phone for most chemists. Both stay required in CreateChemistDto (in-app form).
+  ownerName           String?      @map("owner_name")
+  phone               String?
   alternatePhone      String?      @map("alternate_phone")
   email               String?
   gstNumber           String?      @map("gst_number")
@@ -307,6 +312,35 @@ model Chemist {
   latitude            Decimal?     @db.Decimal(10, 7)
   longitude           Decimal?     @db.Decimal(10, 7)
   locationCapturedAt  DateTime?    @map("location_captured_at")
+
+  // ── Raw Marg ERP "PARTIES DETAILS" (.xls) columns — stored 1:1 from the
+  //    bulk import, verbatim, no cleaning. Null for chemists added in-app.
+  margType            String?      @map("marg_type")
+  margLedger          String?      @map("marg_ledger")
+  margCity            String?      @map("marg_city")
+  margGroup           String?      @map("marg_group")
+  margAddress1        String?      @map("marg_address1")
+  margAddress2        String?      @map("marg_address2")
+  margAddress3        String?      @map("marg_address3")
+  margPin             String?      @map("marg_pin")
+  margContact         String?      @map("marg_contact")
+  margPhone1          String?      @map("marg_phone1")
+  margMobile          String?      @map("marg_mobile")
+  margResi            String?      @map("marg_resi")
+  margLicence         String?      @map("marg_licence")
+  margTin             String?      @map("marg_tin")
+  margStno            String?      @map("marg_stno")
+  margPanno           String?      @map("marg_panno")
+  margMr              String?      @map("marg_mr")
+  margArea            String?      @map("marg_area")
+  margRout            String?      @map("marg_rout")
+  margCrdays          String?      @map("marg_crdays")
+  margCramount        String?      @map("marg_cramount")
+  margLimitbill       String?      @map("marg_limitbill")
+  margLimitday        String?      @map("marg_limitday")
+  margLimittype       String?      @map("marg_limittype")
+  margFreez           String?      @map("marg_freez")
+
   visits              Visit[]
   orders              Order[]
   bills               Bill[]

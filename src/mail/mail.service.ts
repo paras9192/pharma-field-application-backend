@@ -198,7 +198,7 @@ export class MailService {
   }
 
   notifyPaymentReminder(data: {
-    chemist: { shopName: string; ownerName: string; email: string | null; phone: string };
+    chemist: { shopName: string; ownerName: string | null; email: string | null; phone: string | null };
     bills: { billNumber: string; totalAmount: any; paidAmount: any; dueAmount: any; status: string; dueDate: Date | null }[];
     sentBy: string;
   }): void {
@@ -231,7 +231,7 @@ export class MailService {
           <p style="color:#bfdbfe;margin:4px 0 0;font-size:13px">Payment Reminder</p>
         </div>
         <div style="padding:28px 32px;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 8px 8px">
-          <p style="font-size:16px">Dear <strong>${data.chemist.ownerName}</strong>,</p>
+          <p style="font-size:16px">Dear <strong>${data.chemist.ownerName ?? data.chemist.shopName}</strong>,</p>
           <p>This is a friendly reminder from <strong>${appName}</strong> regarding outstanding payment(s) on your account for <strong>${data.chemist.shopName}</strong>.</p>
 
           <div style="background:#fef9c3;border:1px solid #fde68a;border-radius:8px;padding:16px 20px;margin:20px 0;text-align:center">
