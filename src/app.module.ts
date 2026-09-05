@@ -21,6 +21,7 @@ import { OrdersModule } from './modules/orders/orders.module';
 import { BillsModule } from './modules/bills/bills.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { ProductsModule } from './modules/products/products.module';
+import { IncentivesModule } from './modules/incentives/incentives.module';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { ProductsModule } from './modules/products/products.module';
     BillsModule,
     PaymentsModule,
     ProductsModule,
+    IncentivesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

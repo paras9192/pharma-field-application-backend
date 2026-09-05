@@ -38,6 +38,35 @@ export class VisitProductDto {
   quantity?: string;
 }
 
+export class VisitGiftDto {
+  @ApiProperty()
+  @IsNumber()
+  amount: number;
+
+  @ApiProperty()
+  @IsString()
+  productName: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  description?: string;
+}
+
+export class VisitBookingDto {
+  @ApiProperty({ description: 'Product ID from the product catalog' })
+  @IsString()
+  productId: string;
+
+  @ApiProperty()
+  @IsNumber()
+  quantity: number;
+
+  @ApiProperty()
+  @IsNumber()
+  expectedAmount: number;
+}
+
 export class CreateVisitDto {
   @ApiProperty({ enum: VisitType })
   @IsEnum(VisitType)
@@ -113,4 +142,18 @@ export class CreateVisitDto {
   @ValidateNested({ each: true })
   @Type(() => VisitProductDto)
   products?: VisitProductDto[];
+
+  @ApiPropertyOptional({ type: [VisitGiftDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => VisitGiftDto)
+  gifts?: VisitGiftDto[];
+
+  @ApiPropertyOptional({ type: [VisitBookingDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => VisitBookingDto)
+  bookings?: VisitBookingDto[];
 }

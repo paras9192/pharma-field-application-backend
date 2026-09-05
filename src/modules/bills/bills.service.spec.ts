@@ -8,6 +8,8 @@ import { BillsService } from './bills.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ChemistsService } from '../chemists/chemists.service';
 import { S3Service } from '../../common/s3/s3.service';
+import { MailService } from '../../mail/mail.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const mockChemist = { id: 'chemist-1', shopName: 'MediShop', ownerName: 'Owner', phone: '9876543210' };
 
@@ -68,6 +70,15 @@ const makeS3 = () => ({
   uploadFile: jest.fn(),
 });
 
+const makeMail = () => ({
+  notifyPaymentCollected: jest.fn(),
+  notifySettlement: jest.fn(),
+});
+
+const makeNotifications = () => ({
+  notifyAdmins: jest.fn(),
+});
+
 describe('BillsService', () => {
   let service: BillsService;
   let prisma: ReturnType<typeof makePrisma>;
@@ -85,6 +96,8 @@ describe('BillsService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: ChemistsService, useValue: makeChemistService() },
         { provide: S3Service, useValue: makeS3() },
+        { provide: MailService, useValue: makeMail() },
+        { provide: NotificationsService, useValue: makeNotifications() },
       ],
     }).compile();
 

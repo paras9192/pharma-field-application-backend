@@ -11,6 +11,7 @@ import { PaginationDto, paginate, buildPaginatedResponse } from '../../common/dt
 import { Role, isMrRole } from '../../common/enums/role.enum';
 import { MailService } from '../../mail/mail.service';
 import { S3Service } from '../../common/s3/s3.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const VISIT_INCLUDE = {
   user: { select: { id: true, name: true, employeeCode: true } },
@@ -23,6 +24,10 @@ const VISIT_INCLUDE = {
       uploadedBy: { select: { id: true, name: true } } },
     orderBy: { createdAt: 'asc' as const },
   },
+  gifts: true,
+  bookings: {
+    include: { product: { select: { id: true, name: true, productCode: true } } },
+  },
 };
 
 @Injectable()
@@ -31,6 +36,7 @@ export class VisitsService {
     private prisma: PrismaService,
     private mail: MailService,
     private s3: S3Service,
+    private notifications: NotificationsService,
   ) {}
 
   async create(userId: string, dto: CreateVisitDto) {
@@ -41,7 +47,7 @@ export class VisitsService {
       throw new BadRequestException('chemistId is required for chemist visits');
     }
 
-    const { products, visitDate, followUpDate, lat, lng, territoryId, locationCapturedAt, ...rest } = dto;
+    const { products, gifts, bookings, visitDate, followUpDate, lat, lng, territoryId, locationCapturedAt, ...rest } = dto;
 
     const visit = await this.prisma.visit.create({
       data: {
@@ -55,6 +61,8 @@ export class VisitsService {
         territoryId: territoryId ?? undefined,
         locationCapturedAt: locationCapturedAt ? new Date(locationCapturedAt) : undefined,
         products: products?.length ? { create: products } : undefined,
+        gifts: gifts?.length ? { create: gifts } : undefined,
+        bookings: bookings?.length ? { create: bookings } : undefined,
       },
       include: VISIT_INCLUDE,
     });
@@ -63,7 +71,37 @@ export class VisitsService {
     if (visit.visitType === 'DOCTOR') {
       this.mail.notifyDoctor(visit);
     }
+    this.notifyGiftsAndBookings(visit);
     return visit;
+  }
+
+  private notifyGiftsAndBookings(visit: any) {
+    const partyName = visit.doctor?.name ?? visit.chemist?.shopName ?? 'a party';
+    const repName = visit.user?.name ?? 'A rep';
+
+    for (const gift of visit.gifts ?? []) {
+      this.notifications.notifyAdmins(
+        `🎁 Gift Given — ${partyName}`,
+        `${repName} gave "${gift.productName}" (₹${gift.amount}) to ${partyName}`,
+        'GIFT_GIVEN',
+        { visitId: visit.id, giftId: gift.id, amount: gift.amount, productName: gift.productName },
+      );
+    }
+
+    for (const booking of visit.bookings ?? []) {
+      this.notifications.notifyAdmins(
+        `📦 Booking Recorded — ${partyName}`,
+        `${repName} booked ${booking.quantity} x ${booking.product?.name ?? 'product'} (expected ₹${booking.expectedAmount}) from ${partyName}`,
+        'BOOKING_CREATED',
+        {
+          visitId: visit.id,
+          bookingId: booking.id,
+          productId: booking.productId,
+          quantity: booking.quantity,
+          expectedAmount: booking.expectedAmount,
+        },
+      );
+    }
   }
 
   async findAll(
@@ -152,21 +190,34 @@ export class VisitsService {
       throw new ForbiddenException('Cannot update another user\'s visit');
     }
 
-    const { products, followUpDate, ...rest } = dto;
+    const { products, gifts, bookings, followUpDate, ...rest } = dto;
 
     if (products !== undefined) {
       await this.prisma.visitProduct.deleteMany({ where: { visitId: id } });
     }
+    if (gifts !== undefined) {
+      await this.prisma.visitGift.deleteMany({ where: { visitId: id } });
+    }
+    if (bookings !== undefined) {
+      await this.prisma.visitBooking.deleteMany({ where: { visitId: id } });
+    }
 
-    return this.prisma.visit.update({
+    const updated = await this.prisma.visit.update({
       where: { id },
       data: {
         ...rest,
         followUpDate: followUpDate ? new Date(followUpDate) : undefined,
         products: products !== undefined ? { create: products } : undefined,
+        gifts: gifts !== undefined ? { create: gifts } : undefined,
+        bookings: bookings !== undefined ? { create: bookings } : undefined,
       },
       include: VISIT_INCLUDE,
     });
+
+    if (gifts?.length || bookings?.length) {
+      this.notifyGiftsAndBookings(updated);
+    }
+    return updated;
   }
 
   async getPendingFollowUps(currentUser: any) {

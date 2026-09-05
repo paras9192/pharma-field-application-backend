@@ -8,11 +8,15 @@ export type NotificationType =
   | 'PAYMENT_COLLECTED'
   | 'PAYMENT_REMINDER'
   | 'BILL_CREATED'
+  | 'SETTLEMENT_CREATED'
+  | 'INCENTIVE_PAYOUT'
   | 'VISIT_LOGGED'
   | 'FOLLOW_UP_DUE'
   | 'BILL_OVERDUE'
   | 'CLOCK_IN_REMINDER'
   | 'CLOCK_IN'
+  | 'GIFT_GIVEN'
+  | 'BOOKING_CREATED'
   | 'GENERAL';
 
 @Injectable()
@@ -68,32 +72,38 @@ export class NotificationsService implements OnModuleInit {
     const ids = Array.isArray(userIds) ? userIds : [userIds];
     if (!ids.length) return;
 
-    // Save in-app notifications
-    await this.prisma.notification.createMany({
-      data: ids.map((userId) => ({ userId, title, body, type, data: data ?? {} })),
-    });
-
-    // Send FCM push to all tokens of all users
-    if (this.fcmReady) {
-      const fcmTokens = await this.prisma.fcmToken.findMany({
-        where: { userId: { in: ids } },
-        select: { token: true },
+    // Most callers fire this without awaiting, so failures here must never
+    // become an unhandled rejection — log and return instead of throwing.
+    try {
+      // Save in-app notifications
+      await this.prisma.notification.createMany({
+        data: ids.map((userId) => ({ userId, title, body, type, data: data ?? {} })),
       });
 
-      if (fcmTokens.length) {
-        const tokens = fcmTokens.map((t) => t.token);
-        try {
-          await getMessaging(this.firebaseApp!).sendEachForMulticast({
-            tokens,
-            notification: { title, body },
-            data: data ? Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])) : {},
-            android: { priority: 'high' },
-            apns: { payload: { aps: { sound: 'default', badge: 1 } } },
-          });
-        } catch (err: any) {
-          this.logger.error(`FCM send failed: ${err.message}`);
+      // Send FCM push to all tokens of all users
+      if (this.fcmReady) {
+        const fcmTokens = await this.prisma.fcmToken.findMany({
+          where: { userId: { in: ids } },
+          select: { token: true },
+        });
+
+        if (fcmTokens.length) {
+          const tokens = fcmTokens.map((t) => t.token);
+          try {
+            await getMessaging(this.firebaseApp!).sendEachForMulticast({
+              tokens,
+              notification: { title, body },
+              data: data ? Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])) : {},
+              android: { priority: 'high' },
+              apns: { payload: { aps: { sound: 'default', badge: 1 } } },
+            });
+          } catch (err: any) {
+            this.logger.error(`FCM send failed: ${err.message}`);
+          }
         }
       }
+    } catch (err: any) {
+      this.logger.error(`notify failed: ${err?.message ?? err}`);
     }
   }
 
@@ -146,10 +156,14 @@ export class NotificationsService implements OnModuleInit {
   // ── Helpers for specific events ────────────────────────────────────────────
 
   async notifyAdmins(title: string, body: string, type: NotificationType, data?: Record<string, any>) {
-    const admins = await this.prisma.user.findMany({
-      where: { role: { name: { in: ['SUPER_ADMIN', 'ADMIN'] } }, isActive: true },
-      select: { id: true },
-    });
-    await this.notify(admins.map((a) => a.id), title, body, type, data);
+    try {
+      const admins = await this.prisma.user.findMany({
+        where: { role: { name: { in: ['SUPER_ADMIN', 'ADMIN'] } }, isActive: true },
+        select: { id: true },
+      });
+      await this.notify(admins.map((a) => a.id), title, body, type, data);
+    } catch (err: any) {
+      this.logger.error(`notifyAdmins failed: ${err?.message ?? err}`);
+    }
   }
 }

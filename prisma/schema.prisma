@@ -161,6 +161,9 @@ model User {
   billsCreated        Bill[]     @relation("BillCreatedBy")
   paymentsCollected   Payment[]  @relation("PaymentCollectedBy")
   settlementsCreated  Settlement[] @relation("SettlementCreatedBy")
+  incentiveTransactions IncentiveTransaction[]
+  incentivePayoutsReceived IncentivePayout[] @relation("IncentivePayoutUser")
+  incentivePayoutsMade     IncentivePayout[] @relation("IncentivePayoutPaidBy")
   billImagesUploaded    BillImage[]    @relation("BillImageUploadedBy")
   visitImagesUploaded   VisitImage[]   @relation("VisitImageUploadedBy")
   doctorImagesUploaded  DoctorImage[]  @relation("DoctorImageUploadedBy")
@@ -404,6 +407,8 @@ model Visit {
   locationCapturedAt  DateTime?   @map("location_captured_at")
   products            VisitProduct[]
   images              VisitImage[]
+  gifts               VisitGift[]
+  bookings            VisitBooking[]
   createdAt           DateTime    @default(now()) @map("created_at")
   updatedAt           DateTime    @updatedAt @map("updated_at")
 
@@ -420,6 +425,31 @@ model VisitProduct {
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@map("visit_products")
+}
+
+model VisitGift {
+  id          Int      @id @default(autoincrement())
+  visitId     String   @map("visit_id")
+  visit       Visit    @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  amount      Decimal  @db.Decimal(12, 2)
+  productName String   @map("product_name")
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("visit_gifts")
+}
+
+model VisitBooking {
+  id             Int      @id @default(autoincrement())
+  visitId        String   @map("visit_id")
+  visit          Visit    @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  productId      String   @map("product_id")
+  product        Product  @relation(fields: [productId], references: [id])
+  quantity       Int
+  expectedAmount Decimal  @map("expected_amount") @db.Decimal(12, 2)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@map("visit_bookings")
 }
 
 // ─── Daily Working Reports ────────────────────────────────────────────────────
@@ -525,6 +555,13 @@ model Payment {
   collectedAt     DateTime    @default(now()) @map("collected_at")
   notes           String?
   createdAt       DateTime    @default(now()) @map("created_at")
+  lat                 Decimal?  @db.Decimal(10, 7)
+  lng                 Decimal?  @db.Decimal(10, 7)
+  locationAddress     String?   @map("location_address")
+  locationCapturedAt  DateTime? @map("location_captured_at")
+  fieldPhoto          String?   @map("field_photo")
+
+  incentiveTransaction IncentiveTransaction?
 
   @@map("payments")
 }
@@ -543,6 +580,53 @@ model Settlement {
   createdAt   DateTime       @default(now()) @map("created_at")
 
   @@map("settlements")
+}
+
+// ─── Incentive Wallet ─────────────────────────────────────────────────────────
+// One ledger entry per eligible event (currently: a sales person's payment
+// collection). Wallet balance is the SUM of entries for a user — no separate
+// balance column to keep, since nothing debits it yet (view-only phase).
+
+enum IncentiveSourceType {
+  PAYMENT_COLLECTED
+}
+
+model IncentiveTransaction {
+  id         String              @id @default(uuid())
+  userId     String              @map("user_id")
+  user       User                @relation(fields: [userId], references: [id])
+  sourceType IncentiveSourceType @map("source_type")
+  paymentId  String              @unique @map("payment_id")
+  payment    Payment             @relation(fields: [paymentId], references: [id])
+  baseAmount Decimal             @map("base_amount") @db.Decimal(12, 2)
+  rate       Decimal             @db.Decimal(5, 2)
+  amount     Decimal             @db.Decimal(12, 2)
+  month      Int
+  year       Int
+  createdAt  DateTime            @default(now()) @map("created_at")
+
+  @@index([userId, year, month])
+  @@map("incentive_transactions")
+}
+
+// Admin-recorded disbursement against a user's incentive wallet — full or
+// partial. Available balance = SUM(IncentiveTransaction.amount) minus
+// SUM(IncentivePayout.amount) for that user; nothing here mutates the
+// earning ledger above.
+model IncentivePayout {
+  id              String      @id @default(uuid())
+  userId          String      @map("user_id")
+  user            User        @relation("IncentivePayoutUser", fields: [userId], references: [id])
+  amount          Decimal     @db.Decimal(12, 2)
+  paymentMode     PaymentMode @map("payment_mode")
+  referenceNumber String?     @map("reference_number")
+  notes           String?
+  paidById        String      @map("paid_by")
+  paidBy          User        @relation("IncentivePayoutPaidBy", fields: [paidById], references: [id])
+  createdAt       DateTime    @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("incentive_payouts")
 }
 
 // ─── Sales Person ↔ Chemist Assignment ───────────────────────────────────────
@@ -669,7 +753,8 @@ model Product {
   updatedById String? @map("updated_by")
   updatedBy   User?   @relation("ProductUpdatedBy", fields: [updatedById], references: [id])
 
-  images ProductImage[]
+  images   ProductImage[]
+  bookings VisitBooking[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

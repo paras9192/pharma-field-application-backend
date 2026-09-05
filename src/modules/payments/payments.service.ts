@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../../mail/mail.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { IncentivesService } from '../incentives/incentives.service';
 import { CollectPaymentDto } from './dto/collect-payment.dto';
 import { PaginationDto, paginate, buildPaginatedResponse } from '../../common/dto/pagination.dto';
 import { Role } from '../../common/enums/role.enum';
@@ -33,6 +34,7 @@ export class PaymentsService {
     private prisma: PrismaService,
     private mail: MailService,
     private notifications: NotificationsService,
+    private incentives: IncentivesService,
   ) {}
 
   async collect(userId: string, dto: CollectPaymentDto) {
@@ -55,8 +57,11 @@ export class PaymentsService {
     const newDueAmount = Number(bill.totalAmount) - newPaidAmount;
     const newStatus = newDueAmount <= 0 ? 'PAID' : 'PARTIAL';
 
-    const [payment] = await this.prisma.$transaction([
-      this.prisma.payment.create({
+    // Payment capture, bill update, and the incentive wallet credit must
+    // succeed or fail together — a payment that doesn't actually capture
+    // must never leave a wallet credit behind.
+    const payment = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.payment.create({
         data: {
           billId: dto.billId,
           amount: dto.amount,
@@ -64,18 +69,31 @@ export class PaymentsService {
           referenceNumber: dto.referenceNumber,
           notes: dto.notes,
           collectedById: userId,
+          lat: dto.lat,
+          lng: dto.lng,
+          locationAddress: dto.locationAddress,
+          locationCapturedAt: dto.locationCapturedAt ? new Date(dto.locationCapturedAt) : undefined,
         },
         include: PAYMENT_INCLUDE,
-      }),
-      this.prisma.bill.update({
+      });
+
+      await tx.bill.update({
         where: { id: dto.billId },
         data: {
           paidAmount: newPaidAmount,
           dueAmount: newDueAmount,
           status: newStatus,
         },
-      }),
-    ]);
+      });
+
+      await this.incentives.recordPaymentIncentive(
+        { id: created.id, amount: dto.amount, collectedAt: created.collectedAt },
+        { id: userId },
+        tx,
+      );
+
+      return created;
+    });
 
     const collector = await this.prisma.user.findUnique({
       where: { id: userId },

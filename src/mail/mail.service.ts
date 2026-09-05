@@ -383,6 +383,191 @@ export class MailService {
     }, 'notifyPaymentCollected');
   }
 
+  notifySettlement(data: {
+    billNumber: string;
+    chemistName: string;
+    chemistEmail: string | null;
+    createdBy: string;
+    settlementType: 'GOODS_RETURN' | 'CREDIT_NOTE' | 'DISCOUNT';
+    amount: number;
+    reason?: string | null;
+    totalAmount: number;
+    dueAmount: number;
+    billStatus: string;
+    createdAt: Date;
+  }): void {
+    this.bg(async () => {
+      const superAdminEmails = await this.getSuperAdminEmails();
+      const recipients = [...superAdminEmails];
+      if (data.chemistEmail) recipients.push(data.chemistEmail);
+      if (!recipients.length) return;
+
+      const appName = this.config.get('APP_NAME') ?? 'SRL Pulse';
+      const fmt = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+      const isCleared = data.billStatus === 'PAID';
+
+      const typeLabel: Record<string, string> = {
+        GOODS_RETURN: 'Goods Return',
+        CREDIT_NOTE: 'Credit Note',
+        DISCOUNT: 'Discount',
+      };
+      const label = typeLabel[data.settlementType] ?? data.settlementType;
+
+      const html = `
+      <div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#1e293b">
+        <div style="background:#1d4ed8;padding:24px 32px;border-radius:8px 8px 0 0">
+          <h1 style="color:#fff;margin:0;font-size:20px">${appName}</h1>
+          <p style="color:#bfdbfe;margin:4px 0 0;font-size:13px">${label} Issued</p>
+        </div>
+        <div style="padding:28px 32px;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 8px 8px">
+          <h2 style="margin:0 0 4px;font-size:18px;color:#1e293b">📄 ${label} Applied</h2>
+          <p style="color:#64748b;margin:0 0 24px;font-size:14px">
+            ${data.createdAt.toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+          </p>
+
+          <table style="width:100%;border-collapse:collapse;margin-bottom:20px">
+            <tr style="background:#f8fafc">
+              <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:600;width:40%">Bill Number</td>
+              <td style="padding:10px 14px;border:1px solid #e2e8f0">${data.billNumber}</td>
+            </tr>
+            <tr>
+              <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:600">Chemist / Party</td>
+              <td style="padding:10px 14px;border:1px solid #e2e8f0">${data.chemistName}</td>
+            </tr>
+            <tr style="background:#f8fafc">
+              <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:600">Issued By</td>
+              <td style="padding:10px 14px;border:1px solid #e2e8f0">${data.createdBy}</td>
+            </tr>
+            <tr>
+              <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:600">Type</td>
+              <td style="padding:10px 14px;border:1px solid #e2e8f0">${label}</td>
+            </tr>
+            ${data.reason ? `
+            <tr style="background:#f8fafc">
+              <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:600">Reason</td>
+              <td style="padding:10px 14px;border:1px solid #e2e8f0">${data.reason}</td>
+            </tr>` : ''}
+          </table>
+
+          <table style="width:100%;border-collapse:collapse;margin-bottom:24px">
+            <thead>
+              <tr style="background:#1d4ed8;color:#fff">
+                <th style="padding:10px 14px;text-align:left;border:1px solid #1d4ed8">Description</th>
+                <th style="padding:10px 14px;text-align:right;border:1px solid #1d4ed8">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="background:#f8fafc">
+                <td style="padding:10px 14px;border:1px solid #e2e8f0">Bill Total</td>
+                <td style="padding:10px 14px;border:1px solid #e2e8f0;text-align:right">${fmt(data.totalAmount)}</td>
+              </tr>
+              <tr>
+                <td style="padding:10px 14px;border:1px solid #e2e8f0;color:#dc2626;font-weight:600">${label}</td>
+                <td style="padding:10px 14px;border:1px solid #e2e8f0;text-align:right;color:#dc2626;font-weight:600">- ${fmt(data.amount)}</td>
+              </tr>
+              <tr style="${isCleared ? 'background:#dcfce7' : 'background:#fef9c3'}">
+                <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:700">Balance Due</td>
+                <td style="padding:10px 14px;border:1px solid #e2e8f0;text-align:right;font-weight:700;color:${isCleared ? '#16a34a' : '#d97706'}">${fmt(data.dueAmount)}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          ${isCleared ? `
+          <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:16px;margin-bottom:16px;text-align:center">
+            <p style="margin:0;color:#15803d;font-weight:600">✅ This bill has been fully settled. No further payment is due.</p>
+          </div>` : ''}
+
+          <p style="color:#64748b;font-size:12px;margin-top:8px">This is an automated notification from ${appName}.</p>
+        </div>
+      </div>`;
+
+      const subject = `📄 ${label} — ${data.billNumber} | ${fmt(data.amount)}`;
+      this.send(recipients, subject, html);
+    }, 'notifySettlement');
+  }
+
+  notifyIncentivePayout(data: {
+    userName: string;
+    userEmail: string;
+    amount: number;
+    paymentMode: string;
+    referenceNumber?: string | null;
+    notes?: string | null;
+    paidBy: string;
+    remainingBalance: number;
+    isFullySettled: boolean;
+    paidAt: Date;
+  }): void {
+    this.bg(async () => {
+      const superAdminEmails = await this.getSuperAdminEmails();
+      const recipients = [...superAdminEmails, data.userEmail];
+      if (!recipients.length) return;
+
+      const appName = this.config.get('APP_NAME') ?? 'SRL Pulse';
+      const fmt = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+
+      const html = `
+      <div style="font-family:Arial,sans-serif;max-width:620px;margin:auto;color:#1e293b">
+        <div style="background:#1d4ed8;padding:24px 32px;border-radius:8px 8px 0 0">
+          <h1 style="color:#fff;margin:0;font-size:20px">${appName}</h1>
+          <p style="color:#bfdbfe;margin:4px 0 0;font-size:13px">Incentive Payout</p>
+        </div>
+        <div style="padding:28px 32px;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 8px 8px">
+          <h2 style="margin:0 0 4px;font-size:18px;color:#1e293b">💵 Incentive Wallet Paid</h2>
+          <p style="color:#64748b;margin:0 0 24px;font-size:14px">
+            ${data.paidAt.toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+          </p>
+
+          <table style="width:100%;border-collapse:collapse;margin-bottom:20px">
+            <tr style="background:#f8fafc">
+              <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:600;width:40%">Employee</td>
+              <td style="padding:10px 14px;border:1px solid #e2e8f0">${data.userName}</td>
+            </tr>
+            <tr>
+              <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:600">Paid By</td>
+              <td style="padding:10px 14px;border:1px solid #e2e8f0">${data.paidBy}</td>
+            </tr>
+            <tr style="background:#f8fafc">
+              <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:600">Payment Mode</td>
+              <td style="padding:10px 14px;border:1px solid #e2e8f0">${data.paymentMode}</td>
+            </tr>
+            ${data.referenceNumber ? `
+            <tr>
+              <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:600">Reference No.</td>
+              <td style="padding:10px 14px;border:1px solid #e2e8f0">${data.referenceNumber}</td>
+            </tr>` : ''}
+            ${data.notes ? `
+            <tr style="background:#f8fafc">
+              <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:600">Notes</td>
+              <td style="padding:10px 14px;border:1px solid #e2e8f0">${data.notes}</td>
+            </tr>` : ''}
+          </table>
+
+          <table style="width:100%;border-collapse:collapse;margin-bottom:24px">
+            <tbody>
+              <tr style="background:#dcfce7">
+                <td style="padding:10px 14px;border:1px solid #e2e8f0;color:#16a34a;font-weight:600">Amount Paid</td>
+                <td style="padding:10px 14px;border:1px solid #e2e8f0;text-align:right;color:#16a34a;font-weight:600">${fmt(data.amount)}</td>
+              </tr>
+              <tr style="${data.isFullySettled ? 'background:#f0fdf4' : 'background:#fef9c3'}">
+                <td style="padding:10px 14px;border:1px solid #e2e8f0;font-weight:700">Remaining Wallet Balance</td>
+                <td style="padding:10px 14px;border:1px solid #e2e8f0;text-align:right;font-weight:700;color:${data.isFullySettled ? '#16a34a' : '#d97706'}">${fmt(data.remainingBalance)}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <p style="color:#64748b;font-size:12px;margin-top:8px">This is an automated notification from ${appName}.</p>
+        </div>
+      </div>`;
+
+      const subject = data.isFullySettled
+        ? `✅ Incentive Wallet Fully Paid — ${data.userName}`
+        : `💵 Incentive Payout — ${data.userName} | ${fmt(data.amount)}`;
+
+      this.send(recipients, subject, html);
+    }, 'notifyIncentivePayout');
+  }
+
   notifyDoctor(visit: {
     visitDate: Date;
     notes?: string | null;

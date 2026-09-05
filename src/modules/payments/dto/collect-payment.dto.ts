@@ -32,4 +32,24 @@ export class CollectPaymentDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @ApiPropertyOptional({ description: 'Latitude where the payment was collected' })
+  @IsOptional()
+  @IsNumber()
+  lat?: number;
+
+  @ApiPropertyOptional({ description: 'Longitude where the payment was collected' })
+  @IsOptional()
+  @IsNumber()
+  lng?: number;
+
+  @ApiPropertyOptional({ description: 'Reverse-geocoded address for lat/lng' })
+  @IsOptional()
+  @IsString()
+  locationAddress?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  locationCapturedAt?: string;
 }

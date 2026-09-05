@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { S3Service } from '../../common/s3/s3.service';
+import { MailService } from '../../mail/mail.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreateBillDto } from './dto/create-bill.dto';
 import { CreateSettlementDto } from './dto/create-settlement.dto';
 import { PaginationDto, paginate, buildPaginatedResponse } from '../../common/dto/pagination.dto';
@@ -21,7 +23,7 @@ function assertNotMR(currentUser: any) {
 }
 
 const BILL_INCLUDE = {
-  chemist: { select: { id: true, shopName: true, ownerName: true, phone: true } },
+  chemist: { select: { id: true, shopName: true, ownerName: true, phone: true, email: true } },
   order: { select: { id: true, orderNumber: true, status: true } },
   createdBy: { select: { id: true, name: true, employeeCode: true } },
   payments: {
@@ -46,6 +48,8 @@ export class BillsService {
     private prisma: PrismaService,
     private chemistsService: ChemistsService,
     private s3: S3Service,
+    private mail: MailService,
+    private notifications: NotificationsService,
   ) {}
 
   private generateBillNumber(): string {
@@ -199,6 +203,30 @@ export class BillsService {
         data: { dueAmount: newDueAmount, status: newStatus },
       }),
     ]);
+
+    const chemistName = bill.chemist?.shopName ?? 'Chemist';
+    const fmt = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+
+    this.mail.notifySettlement({
+      billNumber: bill.billNumber,
+      chemistName: `${chemistName} (${bill.chemist?.ownerName ?? ''})`,
+      chemistEmail: bill.chemist?.email ?? null,
+      createdBy: settlement.createdBy?.name ?? 'Staff',
+      settlementType: dto.type,
+      amount: dto.amount,
+      reason: dto.notes ?? null,
+      totalAmount: Number(bill.totalAmount),
+      dueAmount: newDueAmount,
+      billStatus: newStatus,
+      createdAt: settlement.createdAt,
+    });
+
+    this.notifications.notifyAdmins(
+      `📄 ${dto.type.replace('_', ' ')} Issued — ${chemistName}`,
+      `${fmt(dto.amount)} ${dto.type.toLowerCase().replace('_', ' ')} applied to ${bill.billNumber} by ${settlement.createdBy?.name ?? 'Staff'}. Due: ${fmt(newDueAmount)}`,
+      'SETTLEMENT_CREATED',
+      { billId: bill.id, billNumber: bill.billNumber, amount: dto.amount, type: dto.type, status: newStatus },
+    );
 
     return settlement;
   }
